@@ -1,0 +1,68 @@
+name: Discord drift check
+
+# Compares the pinned Discord sources (OpenAPI spec, doc sections behind each rule, change log,
+# discord.js version) with Discord's latest, and opens an issue when something changed.
+on:
+  schedule:
+    - cron: '23 4 * * 1' # every Monday, 04:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: discord-drift
+  cancel-in-progress: false
+
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+
+      - name: Compare with Discord's latest and run the tests against the latest spec
+        id: drift
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          node scripts/drift.js --simulate > drift-report.txt 2>&1
+          code=$?
+          cat drift-report.txt
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Open or update the drift issue
+        if: steps.drift.outputs.code == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "The weekly check found that Discord changed since the last pin."
+            echo
+            echo "How to resolve it: [CONTRIBUTING.md › When Discord changes](${{ github.server_url }}/${{ github.repository }}/blob/main/CONTRIBUTING.md#when-discord-changes)."
+            echo "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo
+            echo '```'
+            head -c 60000 drift-report.txt
+            echo
+            echo '```'
+          } > issue.md
+          gh label create discord-drift --color D93F0B --description "Discord changed since the last pin" 2>/dev/null || true
+          existing=$(gh issue list --state open --label discord-drift --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file issue.md
+          else
+            gh issue create --title "Discord changed since the last pin" --label discord-drift --body-file issue.md
+          fi
+
+      - name: Fail when the check could not run
+        if: steps.drift.outputs.code == '2'
+        run: |
+          echo "The drift check could not reach Discord's sources. See the report above."
+          exit 1

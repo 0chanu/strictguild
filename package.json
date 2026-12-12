@@ -1,0 +1,58 @@
+{
+    "name": "strictguild",
+    "version": "0.1.0",
+    "description": "A fake Discord guild for bot tests that follows Discord's official API spec and docs to the letter, rejects what Discord rejects, and notices when Discord changes.",
+    "license": "MIT",
+    "author": "0chanu",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/0chanu/strictguild.git"
+    },
+    "homepage": "https://github.com/0chanu/strictguild#readme",
+    "bugs": {
+        "url": "https://github.com/0chanu/strictguild/issues"
+    },
+    "keywords": [
+        "discord",
+        "discord.js",
+        "discord-bot",
+        "testing",
+        "mock",
+        "fake-server",
+        "openapi",
+        "conformance",
+        "ai-agents"
+    ],
+    "type": "commonjs",
+    "main": "dist/index.js",
+    "types": "dist/index.d.ts",
+    "files": [
+        "dist",
+        "official",
+        "rules",
+        "README.md",
+        "README.ko.md",
+        "LICENSE",
+        "NOTICE.md"
+    ],
+    "engines": {
+        "node": ">=22"
+    },
+    "scripts": {
+        "build": "tsc -p tsconfig.build.json",
+        "typecheck": "tsc -p tsconfig.json --noEmit",
+        "test": "node --import tsx --test \"tests/**/*.test.ts\" \"examples/**/*.test.ts\"",
+        "drift": "node scripts/drift.js",
+        "prepack": "npm run build"
+    },
+    "peerDependencies": {
+        "discord.js": "^14.26.5"
+    },
+    "devDependencies": {
+        "@types/node": "^22.20.1",
+        "discord-api-types": "0.38.62",
+        "discord.js": "14.28.1",
+        "tsx": "^4.23.15",
+        "typescript": "6.0.3"
+    }
+}

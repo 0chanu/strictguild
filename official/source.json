@@ -1,0 +1,27 @@
+{
+    "spec": {
+        "repository": "discord/discord-api-spec",
+        "branch": "main",
+        "path": "specs/openapi.json",
+        "commit": "a69cfd5c2ff10f1f686c3cb7d5c5150dbe62b35d",
+        "committedAt": "2026-12-11T01:44:41Z",
+        "canonicalSha256": "07bd190834bb42b8bb63c2a8cbc95394f6be9082974c0bf430c35b897d6e3c28"
+    },
+    "docs": {
+        "repository": "discord/discord-api-docs",
+        "branch": "main",
+        "commit": "38e22fabbdb2e72ef4274f80db6ab8d6a1fdfd02",
+        "committedAt": "2026-12-11T17:55:00Z"
+    },
+    "changeLog": {
+        "path": "developers/change-log.mdx",
+        "reviewedThrough": {
+            "date": "December 10, 2026",
+            "title": "Age-Restricted Labels for Apps"
+        }
+    },
+    "libraries": {
+        "discord.js": "14.28.1",
+        "discord-api-types": "0.38.62"
+    }
+}

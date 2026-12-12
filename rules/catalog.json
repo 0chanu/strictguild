@@ -1,0 +1,378 @@
+{
+    "about": "Discord behavior rules that the fake Discord server follows. Rules are written in our own words; each rule points to the official doc sections it is based on by path, heading, and fingerprint (sha256), and the doc text itself is not copied here (the docs are licensed under CC BY-SA 4.0). `node scripts/drift.js` compares the fingerprints with the latest docs and reports which rules may have changed. Request and response shapes are defined by the official OpenAPI spec (official/openapi.json), not by this catalog.",
+    "rules": [
+        {
+            "id": "permissions.role-hierarchy",
+            "statement": "A bot can only grant, edit, and reorder roles positioned below its own highest role. Kicking, banning, and changing a nickname only work when the target's highest role is below the bot's highest role. When editing a role, a bot can only add permissions it has itself.",
+            "observed": "Removing a role and applying a timeout are subject to the same restriction. The server owner can never be a target, and the owner's own actions are not restricted (the same criteria as discord.js Role#editable and GuildMember#manageable/moderatable; confirmed on a live server on 2026-11-13).",
+            "sources": [
+                {
+                    "path": "developers/topics/permissions.mdx",
+                    "heading": "Permission Hierarchy",
+                    "sha256": "1476fc438ed8c57fe684bb4a7b8cc76e67b53552ecebcd2465f44207216d4ef8"
+                }
+            ],
+            "fake": {
+                "file": "src/fakeDiscordGuild.ts",
+                "symbols": [
+                    "requireAbove",
+                    "requireRoleBelow",
+                    "setRolePositions"
+                ]
+            },
+            "tests": [
+                "tests/conformance.test.ts"
+            ]
+        },
+        {
+            "id": "roles.managed",
+            "statement": "Roles managed by an integration (managed roles, such as bot roles and the booster role) cannot be granted to or removed from members, and cannot be deleted.",
+            "observed": "The official docs only describe the managed field of the role object. The rejection behavior was confirmed through discord.js Role#editable and responses from a live server.",
+            "sources": [
+                {
+                    "path": "developers/topics/permissions.mdx",
+                    "heading": "Role Object",
+                    "sha256": "459cced6dbfe0d006c544321daccec5ca08bf4940f7f5e60b53f0c20418727dd"
+                }
+            ],
+            "fake": {
+                "file": "src/fakeDiscordGuild.ts",
+                "symbols": [
+                    "changeMemberRoles",
+                    "role.managed"
+                ]
+            },
+            "tests": [
+                "tests/conformance.test.ts"
+            ]
+        },
+        {
+            "id": "permissions.overwrites",
+            "statement": "Channel permissions start from the server-level permissions (the union of @everyone and the member's roles), then apply the @everyone overwrite, the role overwrites (all denies first, then all allows), and finally the member overwrite, in that order. Members with Administrator and the server owner have every permission.",
+            "sources": [
+                {
+                    "path": "developers/topics/permissions.mdx",
+                    "heading": "Permission Overwrites",
+                    "sha256": "85243eb61be3c35db79bc05b99f54cb5e999441e0807c7fb8b9404629b205a0e"
+                }
+            ],
+            "fake": {
+                "file": "src/fakeDiscordGuild.ts",
+                "symbols": [
+                    "basePermissions",
+                    "channelPermissions"
+                ]
+            },
+            "tests": [
+                "tests/conformance.test.ts"
+            ]
+        },
+        {
+            "id": "permissions.implicit",
+            "statement": "Without View Channel, every other permission in that channel is treated as denied. Requests to edit, delete, or post in a channel the bot cannot see are rejected.",
+            "notModeled": "The fake server does not evaluate the permissions that are also ignored without Send Messages (Mention Everyone, Attach Files, and so on) or the Connect permission rules for voice channels.",
+            "sources": [
+                {
+                    "path": "developers/topics/permissions.mdx",
+                    "heading": "Implicit Permissions",
+                    "sha256": "7956aa7e43e1f0855e3add9469af048496d1ec77c12f2c724d5ae6dc97402439"
+                }
+            ],
+            "fake": {
+                "file": "src/fakeDiscordGuild.ts",
+                "symbols": [
+                    "requirePermission",
+                    "missingAccess"
+                ]
+            },
+            "tests": [
+                "tests/conformance.test.ts"
+            ]
+        },
+        {
+            "id": "permissions.timed-out-members",
+            "statement": "A timed-out member temporarily loses every permission except View Channel and Read Message History. The server owner and members with Administrator are exempt.",
+            "sources": [
+                {
+                    "path": "developers/topics/permissions.mdx",
+                    "heading": "Permissions For Timed Out Members",
+                    "sha256": "b57017ca715656699e51fa0ec485cc80e071e60989564dd73dcf8bbc7d852904"
+                }
+            ],
+            "fake": {
+                "file": "src/fakeDiscordGuild.ts",
+                "symbols": [
+                    "isTimedOut",
+                    "TIMED_OUT_PERMISSIONS"
+                ]
+            },
+            "tests": [
+                "tests/conformance.test.ts"
+            ]
+        },
+        {
+            "id": "members.timeout-limits",
+            "statement": "A timeout can be set at most 28 days into the future.",
+            "observed": "The server owner and members with Administrator cannot be timed out (the same criteria as discord.js GuildMember#moderatable).",
+            "sources": [
+                {
+                    "path": "developers/resources/guild.mdx",
+                    "heading": "Modify Guild Member",
+                    "sha256": "5e54d5ce07cbeb3cac6c85408a7f48b56e689ff28e06870d0eb3698c389f9d2d"
+                }
+            ],
+            "fake": {
+                "file": "src/fakeDiscordGuild.ts",
+                "symbols": [
+                    "TIMEOUT_MAX_MS",
+                    "communication_disabled_until"
+                ]
+            },
+            "tests": [
+                "tests/conformance.test.ts"
+            ]
+        },
+        {
+            "id": "channels.overwrite-reach",
+            "statement": "In a channel permission overwrite, a bot can only allow or deny permissions it has itself. When creating a channel, it can only include permissions it has at the server level, and only administrators can include Manage Roles. In an existing channel, it can only change permissions it has at the server level or in the parent category; if the channel has an overwrite that allows Manage Roles for the bot, there is no restriction. Changing overwrites requires Manage Roles.",
+            "observed": "When the whole overwrite list is sent at once, we assume Discord checks only the permissions that actually change, and the fake server models it that way.",
+            "sources": [
+                {
+                    "path": "developers/resources/guild.mdx",
+                    "heading": "Create Guild Channel",
+                    "sha256": "8cb18af9c7a83eda9033c210827469ecaa5f903116e693ceb3a0c274f53c30fe"
+                },
+                {
+                    "path": "developers/resources/channel.mdx",
+                    "heading": "Modify Channel",
+                    "sha256": "21e02f93cbf68a29d932c4f58782f54ad8935f44729880f801fcbde7c8ebc997"
+                },
+                {
+                    "path": "developers/resources/channel.mdx",
+                    "heading": "Edit Channel Permissions",
+                    "sha256": "6c7c14604ded88ceabd7b2e012ff06ef0bc62bda7f7b2cb606dbf096fe7f74e3"
+                }
+            ],
+            "fake": {
+                "file": "src/fakeDiscordGuild.ts",
+                "symbols": [
+                    "requireOverwriteBitsWithinReach",
+                    "hasManageRolesOverwrite"
+                ]
+            },
+            "tests": [
+                "tests/conformance.test.ts"
+            ]
+        },
+        {
+            "id": "channels.obfuscation",
+            "statement": "Server channels the bot cannot see arrive obfuscated over the gateway. This applies to the channel create (CHANNEL_CREATE), update (CHANNEL_UPDATE), and delete (CHANNEL_DELETE) events and to the channel list in GUILD_CREATE. The name is ___hidden___, the only permission overwrite is a View Channel deny for @everyone, and the CHANNEL_OBFUSCATED flag (1 << 17) is set. Use this flag, not the name, to tell whether a channel is obfuscated. On an obfuscated channel, only id, type, position, and parent_id can be trusted. A category is visible if at least one of its child channels is visible. GET /guilds/{guild.id}/channels leaves out channels the bot cannot see. When the bot can see a channel again, the full channel arrives in a CHANNEL_UPDATE (along with its parent category, if that was obfuscated too). Channel data included in interactions is not obfuscated. This has applied to all bots since 2026-11-16, and the old non-obfuscating behavior is no longer available.",
+            "observed": "Fetching a channel the bot cannot see with GET /channels/{channel.id} is rejected with Missing Access (50001).",
+            "notModeled": "Channels that are visible because the bot is connected to a voice channel; whether an obfuscated CHANNEL_UPDATE is sent when a role change hides a channel from the bot (not documented).",
+            "sources": [
+                {
+                    "path": "developers/topics/permissions.mdx",
+                    "heading": "Channel Visibility",
+                    "sha256": "188d94f327e66b6074f4d51ca86d60a2e8c23c205e57096434b824337f2eadad"
+                },
+                {
+                    "path": "developers/resources/channel.mdx",
+                    "heading": "Obfuscated Channels",
+                    "sha256": "8498feef1b857872ae10a9c2e7d738ecada672154bb14639a040da8ab05845d0"
+                },
+                {
+                    "path": "developers/resources/guild.mdx",
+                    "heading": "Get Guild Channels",
+                    "sha256": "d590c1ae4b261bf42fe408e4f25b6a8b2afa6709b5ae2507596ebe5f3af5fbb7"
+                }
+            ],
+            "fake": {
+                "file": "src/fakeDiscordGuild.ts",
+                "symbols": [
+                    "gatewayChannel",
+                    "syncChannelVisibility",
+                    "botCanView"
+                ]
+            },
+            "tests": [
+                "tests/conformance.test.ts"
+            ]
+        },
+        {
+            "id": "interactions.response-deadline",
+            "statement": "The initial response to an interaction must be sent within 3 seconds of receiving the event. If it is late, the token becomes invalid and the user sees the interaction fail. The initial response can only be sent once. The token can be used for 15 minutes to send followup messages and edit the response.",
+            "observed": "A late initial response is rejected with 10062 Unknown interaction, a second initial response with 40060, and an expired token with 50027 Invalid Webhook Token.",
+            "sources": [
+                {
+                    "path": "developers/interactions/receiving-and-responding.mdx",
+                    "heading": "Interaction Callback",
+                    "sha256": "c5c2b15710fbdaf9a28806700d4843032b9536741c38d6a222a45276093fab88"
+                },
+                {
+                    "path": "developers/interactions/receiving-and-responding.mdx",
+                    "heading": "Followup Messages",
+                    "sha256": "c5575ed392c971896e1e1f6fd997ea8544317373eb76b2ac3e9b9cce29b12037"
+                }
+            ],
+            "fake": {
+                "file": "src/fake/interactionLedger.ts",
+                "symbols": [
+                    "INITIAL_RESPONSE_DEADLINE_MS",
+                    "INTERACTION_TOKEN_LIFETIME_MS",
+                    "noteRequest"
+                ]
+            },
+            "tests": [
+                "tests/conformance.test.ts"
+            ]
+        },
+        {
+            "id": "audit-log.entry-merging",
+            "statement": "Message deletes, bulk message deletes, voice disconnects, voice moves, channel reorders, and role reorders done by the same user in quick succession do not create new audit log entries; they are merged into the first entry. Merged requests send no gateway event, and only the first request's reason is kept.",
+            "observed": "The docs do not say how many seconds count as 'quick succession'. The fake server merges anything within 5 minutes.",
+            "sources": [
+                {
+                    "path": "developers/resources/audit-log.mdx",
+                    "heading": "Audit Log Entry Merging",
+                    "sha256": "04792e2b333125823ec3abb37c2f7a2e42424eecb24fe690454e45c4a4c4bd98"
+                }
+            ],
+            "fake": {
+                "file": "src/fake/auditLogMerging.ts",
+                "symbols": [
+                    "MERGED_AUDIT_EVENTS",
+                    "findMergeTarget"
+                ]
+            },
+            "tests": [
+                "tests/conformance.test.ts"
+            ]
+        },
+        {
+            "id": "audit-log.events",
+            "statement": "The list of audit log action types. Channel reorders are logged as CHANNEL_POSITION_UPDATE (16) and role reorders as ROLE_POSITION_UPDATE (33) (added 2026-10-29). AuditLogEvent in discord-api-types has both values since 0.38.62. The fake server uses the raw numbers so it also works with earlier versions.",
+            "sources": [
+                {
+                    "path": "developers/resources/audit-log.mdx",
+                    "heading": "Audit Log Events",
+                    "sha256": "870908146380a90b2e7a8b854e8b57c97f6adcaa1ca1b0f91b51223c80c35543"
+                }
+            ],
+            "fake": {
+                "file": "src/fakeDiscordGuild.ts",
+                "symbols": [
+                    "setChannelPositions",
+                    "setRolePositions"
+                ]
+            },
+            "tests": [
+                "tests/conformance.test.ts"
+            ]
+        },
+        {
+            "id": "audit-log.reason",
+            "statement": "A reason sent in the X-Audit-Log-Reason header must be 1 to 512 characters long.",
+            "sources": [
+                {
+                    "path": "developers/resources/audit-log.mdx",
+                    "heading": "Audit Log Entry Object",
+                    "sha256": "fd62b8ed2609db59e763cb146e13365fb98c1b21b7bfe17c967a11b88e20954a"
+                }
+            ],
+            "fake": {
+                "file": "src/fakeDiscordGuild.ts",
+                "symbols": [
+                    "AUDIT_REASON_MAX_LENGTH"
+                ]
+            },
+            "tests": [
+                "tests/conformance.test.ts"
+            ]
+        },
+        {
+            "id": "rate-limits.invalid-requests",
+            "statement": "If more than 10,000 requests end in 401, 403, or 429 within 10 minutes, Discord blocks that IP for a while. A bot should check roles and channel permissions first and avoid sending requests that will be rejected.",
+            "sources": [
+                {
+                    "path": "developers/topics/rate-limits.mdx",
+                    "heading": "Invalid Request Limit aka Cloudflare bans",
+                    "sha256": "6a4128dda55f2d133137f85fd4cc36c841898a7358cc2d83260784bc9142043c"
+                }
+            ],
+            "fake": {
+                "file": "src/fakeDiscordGuild.ts",
+                "symbols": [
+                    "refusedCalls"
+                ]
+            },
+            "tests": [
+                "tests/conformance.test.ts"
+            ]
+        },
+        {
+            "id": "uploads.size-limit",
+            "statement": "The default upload limit per file is 20 MiB. Interactions carry the limit that applies to that user and server in attachment_size_limit.",
+            "notModeled": "The fake server only sends the limit with interactions; it does not reject uploads over the limit.",
+            "sources": [
+                {
+                    "path": "developers/reference.mdx",
+                    "heading": "Uploading Files",
+                    "sha256": "c3feefed901e1c1945a93f0f91b40395f98281de9ad5a6e7ba093a9963993abe"
+                }
+            ],
+            "fake": {
+                "file": "src/fakeDiscordGuild.ts",
+                "symbols": [
+                    "DEFAULT_UPLOAD_LIMIT_BYTES"
+                ]
+            },
+            "tests": [
+                "tests/conformance.test.ts"
+            ]
+        },
+        {
+            "id": "gateway.request-guild-members",
+            "statement": "A server's full member list is requested with the gateway's Request Guild Members (opcode 8) and received in parts as GUILD_MEMBERS_CHUNK events. If the request is rate limited, a RATE_LIMITED event says how long to wait before retrying.",
+            "notModeled": "The fake server does not check input limits, such as how many users can be requested at once.",
+            "sources": [
+                {
+                    "path": "developers/events/gateway-events.mdx",
+                    "heading": "Request Guild Members",
+                    "sha256": "3f66cab3b386908bf0dc62e0e735a033a2607dd84d745568cf085f3ee86cdda8"
+                }
+            ],
+            "fake": {
+                "file": "src/fakeDiscordGuild.ts",
+                "symbols": [
+                    "handleGatewaySend",
+                    "memberChunkMode"
+                ]
+            },
+            "tests": [
+                "tests/conformance.test.ts"
+            ]
+        },
+        {
+            "id": "application-commands.required-options-first",
+            "statement": "In slash commands and subcommands, required options must come before optional ones. Discord refuses to register a command with the wrong order.",
+            "observed": "The discord.js command builder (SlashCommandBuilder) does not check this order, so a command in the wrong order gets through toJSON() without error (found 2026-11-14 while writing a pre-deployment check).",
+            "notModeled": "The fake Discord server does not accept command registration requests. Instead, a test runs the checks in src/commandChecks.ts over every command definition the bot registers.",
+            "sources": [
+                {
+                    "path": "developers/interactions/application-commands.mdx",
+                    "heading": "Application Command Option Structure",
+                    "sha256": "903ab469ffca7ea5cfea849828aeabe7637cece057e2bbfe2bac9e04f2e381cc"
+                }
+            ],
+            "fake": {
+                "file": "src/commandChecks.ts",
+                "symbols": [
+                    "requiredOptionsFirstProblems"
+                ]
+            },
+            "tests": [
+                "tests/commandChecks.test.ts"
+            ]
+        }
+    ]
+}
