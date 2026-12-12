@@ -35,13 +35,11 @@ strictguild는 운영 중인 Discord 보안 봇의 시험 코드 안에서 만�
 
 ## 빠른 시작
 
-아직 npm에는 올리지 않았습니다. GitHub 릴리스의 파일을 discord.js, TypeScript 실행기와 함께 설치합니다.
+discord.js, TypeScript 실행기와 함께 설치합니다.
 
 ```sh
-npm install --save-dev --allow-remote=all https://github.com/0chanu/strictguild/releases/download/v0.1.0/strictguild-0.1.0.tgz discord.js tsx
+npm install --save-dev strictguild discord.js tsx
 ```
-
-npm 12부터는 주소로 받는 패키지를 `--allow-remote=all` 없이는 거절합니다(옛 npm은 이 옵션을 무시합니다). [릴리스 페이지](https://github.com/0chanu/strictguild/releases)에서 파일을 내려받아 `npm install --save-dev ./strictguild-0.1.0.tgz`로 설치해도 됩니다.
 
 시험을 씁니다. 아래 시험은 `/kick` 명령이 봇보다 높은 관리자를 추방하려 하지 않고 정중히 거절하는지 봅니다. 실제 Discord에서 반드시 그래야 하는 동작입니다.
 

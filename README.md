@@ -35,13 +35,11 @@ It started with a miss. In a live test, the bot announced a quarantine as comple
 
 ## Quick start
 
-strictguild is not on npm yet. Install the release file from GitHub, next to discord.js and a TypeScript runner:
+Install it next to discord.js and a TypeScript runner:
 
 ```sh
-npm install --save-dev --allow-remote=all https://github.com/0chanu/strictguild/releases/download/v0.1.0/strictguild-0.1.0.tgz discord.js tsx
+npm install --save-dev strictguild discord.js tsx
 ```
-
-npm 12 and newer refuse packages from a URL unless you pass `--allow-remote=all`; older npm ignores the flag. You can also download the file from the [releases page](https://github.com/0chanu/strictguild/releases) and run `npm install --save-dev ./strictguild-0.1.0.tgz`.
 
 Write a test. This one checks that a `/kick` command declines a moderator ranked above the bot, the way it must on real Discord:
 
