@@ -8,6 +8,8 @@
 
 English · [한국어](README.ko.md)
 
+Made by [Siyasoft.Lab (시야소프트.Lab)](https://siya-soft.com), which builds and runs Olvision (올비전), a Discord security bot.
+
 ## Why we are releasing this
 
 AI-assisted Discord bot development should be encouraged. It fuels competition, and the field should not stay locked in a monopoly. So we built technology that strictly follows the official specifications you need to build Discord bots with AI, and that automatically detects when those specifications change. Today we are releasing it as open source.
