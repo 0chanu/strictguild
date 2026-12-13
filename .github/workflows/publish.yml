@@ -1,0 +1,59 @@
+name: Publish to npm
+
+# Publishing a GitHub release stages that version on npm through trusted
+# publishing (OIDC), so the package carries a provenance statement that links
+# it to this repository and this workflow. A maintainer then approves the
+# staged version on npmjs.com (or with `npm stage approve`) using 2FA, and only
+# then does it go live.
+#
+# Release steps:
+#   1. Bump "version" in package.json, commit and push.
+#   2. Publish a GitHub release whose tag is "v" + that version (e.g. v0.1.1).
+#   3. Approve the staged version on npmjs.com.
+#
+# One-time setup on npmjs.com (package settings -> Trusted publishing):
+#   GitHub Actions, user "0chanu", repository "strictguild",
+#   workflow "publish.yml", no environment. npm drops a new trusted publisher
+#   that is not used within 2 days, so add it right before a release.
+#
+# Running this workflow by hand does a dry run: everything except the upload.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # trusted publishing and provenance
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Check that the release tag matches package.json
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          expected="v$(node -p "require('./package.json').version")"
+          if [ "$TAG" != "$expected" ]; then
+            echo "Release tag $TAG does not match package.json ($expected)." >&2
+            exit 1
+          fi
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      # Staged publishing needs npm 11.15.0 or later, trusted publishing 11.5.1.
+      - name: Stage the release on npm
+        if: github.event_name == 'release'
+        run: npx -y npm@11 stage publish
+      - name: Dry run
+        if: github.event_name == 'workflow_dispatch'
+        run: npx -y npm@11 publish --dry-run
