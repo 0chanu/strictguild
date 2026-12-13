@@ -16,7 +16,8 @@ name: Publish to npm
 #   workflow "publish.yml", no environment. npm drops a new trusted publisher
 #   that is not used within 2 days, so add it right before a release.
 #
-# Running this workflow by hand does a dry run: everything except the upload.
+# Running this workflow by hand does a dry run under a throwaway version:
+# everything except the upload.
 
 on:
   release:
@@ -54,6 +55,10 @@ jobs:
       - name: Stage the release on npm
         if: github.event_name == 'release'
         run: npx -y npm@11 stage publish
+      # npm refuses even a dry run over a version that is already published,
+      # so the dry run uses a throwaway prerelease version.
       - name: Dry run
         if: github.event_name == 'workflow_dispatch'
-        run: npx -y npm@11 publish --dry-run
+        run: |
+          npm version --no-git-tag-version "$(node -p "require('./package.json').version")-dryrun.${{ github.run_number }}"
+          npx -y npm@11 publish --dry-run --tag dry-run
