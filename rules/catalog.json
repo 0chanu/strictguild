@@ -32,7 +32,7 @@
                 {
                     "path": "developers/topics/permissions.mdx",
                     "heading": "Role Object",
-                    "sha256": "459cced6dbfe0d006c544321daccec5ca08bf4940f7f5e60b53f0c20418727dd"
+                    "sha256": "4becd3a1ed9e5d588843bdd95fdbf6e83c103283c1972947357ad585c493695d"
                 }
             ],
             "fake": {
@@ -199,6 +199,96 @@
             ]
         },
         {
+            "id": "components.v2-limits",
+            "statement": "Only action rows, buttons and select menus work without the IS_COMPONENTS_V2 message flag, in at most 5 action rows. With the flag, a message can hold 40 components, counting nested ones and overflow menu items but not collapsible items. The flag cannot be removed from a message.",
+            "notModeled": "The docs say content, embeds, polls and stickers stop working with the flag, but not whether Discord refuses them or ignores them. The fake server does not check them.",
+            "sources": [
+                {
+                    "path": "developers/resources/message.mdx",
+                    "heading": "Message Flags",
+                    "sha256": "e24dcc90fc4552cc5c738287e3de85d6ad642f85763f62421feed577d940d058"
+                },
+                {
+                    "path": "developers/components/reference.mdx",
+                    "heading": "Legacy Message Component Behavior",
+                    "sha256": "352ea0f4faab2da7589d1ad5fbc41bae19b6760af150a6bc34cdc14b18222dfc"
+                },
+                {
+                    "path": "developers/components/reference.mdx",
+                    "heading": "Collapsible",
+                    "sha256": "681832d62d022fcafba1940b1682ee32887e7b9b8afda5103328dc1ee84bfc66"
+                },
+                {
+                    "path": "developers/components/reference.mdx",
+                    "heading": "Overflow Menu",
+                    "sha256": "70488911e68f032b76d639c9a6123114a42d50007a68d8c469dab6af72a55b24"
+                }
+            ],
+            "fake": {
+                "file": "src/fake/componentRules.ts",
+                "symbols": [
+                    "IS_COMPONENTS_V2",
+                    "MAX_COMPONENTS",
+                    "MAX_LEGACY_ROWS",
+                    "LEGACY_TYPES"
+                ]
+            },
+            "tests": [
+                "tests/conformance.test.ts"
+            ]
+        },
+        {
+            "id": "components.placement",
+            "statement": "An action row holds either one select menu, or up to 5 buttons and overflow menus. An overflow menu holds at most 8 items across all its groups.",
+            "sources": [
+                {
+                    "path": "developers/components/reference.mdx",
+                    "heading": "Action Row Child Components",
+                    "sha256": "81778b2a04f25d1326108289c098de3f44b223098a5e13ae76025acebbda355a"
+                },
+                {
+                    "path": "developers/components/reference.mdx",
+                    "heading": "Overflow Menu Structure",
+                    "sha256": "7b3d4a515d7b1d5cb7e0068de08cb273d979440b358b00630817c5177d14a231"
+                }
+            ],
+            "fake": {
+                "file": "src/fake/componentRules.ts",
+                "symbols": [
+                    "placementProblems",
+                    "MAX_MENU_ITEMS"
+                ]
+            },
+            "tests": [
+                "tests/conformance.test.ts"
+            ]
+        },
+        {
+            "id": "components.action-fields",
+            "statement": "The style of a button or menu action item decides its fields. Link styles need a url and cannot have a custom_id. Premium buttons need a sku_id and cannot have a custom_id, label, url or emoji. Every other style needs a custom_id and cannot have a url.",
+            "sources": [
+                {
+                    "path": "developers/components/reference.mdx",
+                    "heading": "Button Structure",
+                    "sha256": "9dbb1bfb30c475c75d57b690fce18292100fc08f4d716d8f856e639af3bc91e0"
+                },
+                {
+                    "path": "developers/components/reference.mdx",
+                    "heading": "Menu Action Item Structure",
+                    "sha256": "0380b2eb738ade2b95b546531d55d6a869a991923cf0edd278f5710f8a611e56"
+                }
+            ],
+            "fake": {
+                "file": "src/fake/componentRules.ts",
+                "symbols": [
+                    "actionFieldProblems"
+                ]
+            },
+            "tests": [
+                "tests/conformance.test.ts"
+            ]
+        },
+        {
             "id": "interactions.response-deadline",
             "statement": "The initial response to an interaction must be sent within 3 seconds of receiving the event. If it is late, the token becomes invalid and the user sees the interaction fail. The initial response can only be sent once. The token can be used for 15 minutes to send followup messages and edit the response.",
             "observed": "A late initial response is rejected with 10062 Unknown interaction, a second initial response with 40060, and an expired token with 50027 Invalid Webhook Token.",
@@ -220,6 +310,42 @@
                     "INITIAL_RESPONSE_DEADLINE_MS",
                     "INTERACTION_TOKEN_LIFETIME_MS",
                     "noteRequest"
+                ]
+            },
+            "tests": [
+                "tests/conformance.test.ts"
+            ]
+        },
+        {
+            "id": "interactions.component-values",
+            "statement": "In a submitted modal, text inputs, radio groups, checkboxes and color pickers send a single value (text, an option or null, true or false, an RGB integer or null). Other fields send a list of values. Clicking a button or a menu action item sends its id and custom_id and no values.",
+            "notModeled": "Length limits on text inputs and the number of selected values are not checked when a person submits a modal.",
+            "sources": [
+                {
+                    "path": "developers/components/reference.mdx",
+                    "heading": "Radio Group Interaction Response Structure",
+                    "sha256": "edcce41f503372c03b6e86100e094f85a045971fdcaab797852b63612e4ce9b4"
+                },
+                {
+                    "path": "developers/components/reference.mdx",
+                    "heading": "Checkbox Interaction Response Structure",
+                    "sha256": "b6b33a6a2dc7275694cc38578b1cd96e56ea7d75ac0e72d3d08c28f5944b83ac"
+                },
+                {
+                    "path": "developers/components/reference.mdx",
+                    "heading": "Color Picker Interaction Response Structure",
+                    "sha256": "e8bc8f148e7c65e81b0789859c9698e079297b37d1bc4763e6dbcdf632e90ba7"
+                },
+                {
+                    "path": "developers/components/reference.mdx",
+                    "heading": "Menu Action Item",
+                    "sha256": "1bcb41f7e40781ef5b739c20f8e7fc8297001b3d4988f2b86ceb31d442e4dc80"
+                }
+            ],
+            "fake": {
+                "file": "src/fake/modalValues.ts",
+                "symbols": [
+                    "submittedValue"
                 ]
             },
             "tests": [
@@ -355,7 +481,7 @@
         {
             "id": "application-commands.required-options-first",
             "statement": "In slash commands and subcommands, required options must come before optional ones. Discord refuses to register a command with the wrong order.",
-            "observed": "The discord.js command builder (SlashCommandBuilder) does not check this order, so a command in the wrong order gets through toJSON() without error (found 2026-11-14 while writing a pre-deployment check).",
+            "observed": "The discord.js command builder (SlashCommandBuilder) did not check this order until @discordjs/builders 1.16 (discord.js 14.29), so a command in the wrong order got through toJSON() without error (found 2026-11-14 while writing a pre-deployment check). Newer builders throw without naming the option. Plain JSON definitions are still not checked.",
             "notModeled": "The fake Discord server does not accept command registration requests. Instead, a test runs the checks in src/commandChecks.ts over every command definition the bot registers.",
             "sources": [
                 {

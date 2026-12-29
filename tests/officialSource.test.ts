@@ -12,7 +12,9 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 import { findUnsupportedKeywords } from '../src/spec/openApiValidator';
@@ -75,6 +77,11 @@ const official = require('../src/officialSource.js') as {
         fakeSource: string,
     ): Array<{ method: string; pattern: string; operation: string | null }>;
     checkDrift(pinned: unknown, upstream: Upstream): Promise<DriftReport>;
+};
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { localUpstream } = require('../scripts/drift.js') as {
+    localUpstream(directory: string): Upstream;
 };
 
 const root = process.cwd();
@@ -436,6 +443,29 @@ async function driftIsDetected(): Promise<void> {
     );
 }
 
+/** `--upstream-dir`: the spec is over 1 MiB, more than spawnSync reads unless told otherwise. */
+async function largeFilesAreReadFromClones(): Promise<void> {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'drift-clone-'));
+    try {
+        const clone = path.join(directory, 'discord-api-spec');
+        fs.mkdirSync(clone);
+        const text = 'x'.repeat(3 * 1024 * 1024);
+        fs.writeFileSync(path.join(clone, 'big.json'), text);
+        for (const args of [
+            ['init', '-q'],
+            ['add', '.'],
+            ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'big'],
+        ])
+            assert.equal(spawnSync('git', args, { cwd: clone }).status, 0, `git ${args[0]}`);
+        const upstream = localUpstream(directory);
+        const { sha } = await upstream.latestCommit(SPEC_REPO, 'main', 'big.json');
+        assert.equal((await upstream.readFile(SPEC_REPO, sha, 'big.json')).length, text.length);
+    } finally {
+        fs.rmSync(directory, { recursive: true, force: true });
+    }
+}
+
+test('drift reads large files from local clones', largeFilesAreReadFromClones);
 test('the pinned spec, catalog and libraries agree', pinnedFilesAgree);
 test('every rule is backed by code, a test and a fingerprinted doc section', catalogIsBackedByCode);
 test('every route the fake server answers exists in the official spec', fakeRoutesExistInTheSpec);

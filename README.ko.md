@@ -154,13 +154,17 @@ strictguild는 에이전트의 확인 고리로 쓰려고 만들었습니다. �
 | `channels.overwrite-reach` | 봇은 덮어쓰기에 자기가 가진 권한만 허용하거나 거부할 수 있다. |
 | `channels.obfuscation` | 봇이 볼 수 없는 채널은 게이트웨이로 가려진 채 오고, `GET /guilds/{id}/channels`에서 빠진다. |
 | `interactions.response-deadline` | 첫 응답은 3초 안에 해야 하고, 토큰은 15분 동안 유효하다. |
+| `components.v2-limits` | 새 방식 부품에는 `IS_COMPONENTS_V2` 표시가 필요하고, 이 표시는 뺄 수 없다. 메시지 하나에 부품은 40개까지, 표시가 없으면 액션 줄 5개까지다. |
+| `components.placement` | 선택 메뉴는 액션 줄에 혼자 있어야 한다. 더보기 메뉴의 항목은 모든 묶음을 합쳐 8개까지다. |
+| `components.action-fields` | 버튼과 메뉴 항목의 스타일이 `custom_id`, `url`, `sku_id` 중 꼭 있어야 할 것과 있으면 안 되는 것을 정한다. |
+| `interactions.component-values` | 누르기와 모달의 답은 부품마다 정해진 모양으로 온다(예: 색은 정수). |
 | `audit-log.entry-merging` | 같은 사람이 빠르게 반복한 일부 행동은 첫 감사 로그 항목에 합쳐진다. |
 | `audit-log.events` | 감사 로그 행동 종류(채널·역할 순서 변경 포함). |
 | `audit-log.reason` | `X-Audit-Log-Reason`은 1~512자다(바이트가 아니라 글자 수. 한국어도 한 글자가 1자). |
 | `rate-limits.invalid-requests` | 401·403·429 응답이 너무 많으면 IP가 한동안 막힌다. |
 | `uploads.size-limit` | 상호작용에 업로드 한도가 실려 온다. 기본값은 파일 하나에 20 MiB. |
 | `gateway.request-guild-members` | 전체 구성원 목록은 게이트웨이로 나눠 받고, 그 요청은 제한에 걸릴 수 있다. |
-| `application-commands.required-options-first` | 필수 옵션은 선택 옵션보다 앞에 있어야 한다. discord.js는 검사하지 않고, Discord는 등록을 거절한다. |
+| `application-commands.required-options-first` | 필수 옵션은 선택 옵션보다 앞에 있어야 하고, 아니면 Discord가 등록을 거절한다. discord.js는 14.29부터 빌더에서만 검사한다. |
 
 규칙마다 [`tests/conformance.test.ts`](tests/conformance.test.ts)나 [`tests/commandChecks.test.ts`](tests/commandChecks.test.ts)에 시험이 있습니다.
 
@@ -168,10 +172,10 @@ strictguild는 에이전트의 확인 고리로 쓰려고 만들었습니다. �
 
 지금 고정한 것([`official/source.json`](official/source.json)):
 
-- OpenAPI 명세: `discord/discord-api-spec` 2026-12-11 기준
-- 개발자 문서: `discord/discord-api-docs` 2026-12-11 기준
-- 변경 기록: 2026년 12월 10일 항목까지 확인
-- discord.js 14.28.1, discord-api-types 0.38.62
+- OpenAPI 명세: `discord/discord-api-spec` 2026-12-22 기준
+- 개발자 문서: `discord/discord-api-docs` 2026-12-23 기준
+- 변경 기록: 2026년 12월 23일 항목까지 확인
+- discord.js 14.29.0, discord-api-types 0.38.65
 
 ```sh
 npm run drift                  # Discord 최신본과 비교. 달라진 것이 있으면 종료 코드 1
@@ -188,7 +192,7 @@ strictguild는 흉내 내는 것에는 엄격하고, 흉내 내지 않는 것은
 - `FakeDiscordGuild` 하나가 서버 하나와 봇 하나입니다. 봇이 보낸 DM은 기록됩니다.
 - REST 경로 42개를 구현했습니다: 서버, 채널, 역할, 구성원, 차단, 권한 덮어쓰기, 메시지, 웹훅, 감사 로그, 상호작용 응답. 그 밖의 경로를 부르면 조용히 받아 주지 않고 보고합니다.
 - 흉내 내지 않는 것: 음성, 스레드, OAuth2 흐름, Discord에 명령 등록(대신 명령 정의에 `findCommandProblems()`를 쓰세요), 경로별 속도 제한 묶음, 샤딩. 규칙마다 빠진 세부는 목록의 `notModeled`에 있습니다.
-- discord.js 내부(REST 요청 함수, 게이트웨이 패킷 처리기)에 연결하므로 discord.js v14에서만 됩니다. 고정한 14.28.1과 14.26.5에서 시험했습니다.
+- discord.js 내부(REST 요청 함수, 게이트웨이 패킷 처리기)에 연결하므로 discord.js v14에서만 됩니다. 고정한 14.29.0과 14.26.5에서 시험했습니다.
 
 ## 필요한 것
 

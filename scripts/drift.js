@@ -38,6 +38,7 @@ const FILES = {
     fake: 'src/fakeDiscordGuild.ts',
 };
 const REQUEST_TIMEOUT_MS = 30_000;
+const MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
 const USER_AGENT = 'strictguild-drift-check';
 
 function readText(relative) {
@@ -106,8 +107,12 @@ function githubUpstream() {
 }
 
 function git(cwd, args) {
-    const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
-    if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr}`);
+    // The spec is over 1 MiB, which is where spawnSync stops reading by default.
+    const result = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: MAX_OUTPUT_BYTES });
+    if (result.status !== 0) {
+        const why = result.error?.message ?? result.stderr;
+        throw new Error(`git ${args.join(' ')} failed: ${why}`);
+    }
     return result.stdout;
 }
 
@@ -348,7 +353,7 @@ function simulate(report, pinned) {
                 cwd: ROOT,
                 encoding: 'utf8',
                 env: { ...process.env, DISCORD_OFFICIAL_SPEC_PATH: specPath },
-                maxBuffer: 256 * 1024 * 1024,
+                maxBuffer: MAX_OUTPUT_BYTES,
             },
         );
         const ok = result.status === 0;
@@ -398,7 +403,11 @@ async function main() {
     process.exit(ok ? 0 : 1);
 }
 
-main().catch((error) => {
-    console.error(error);
-    process.exit(2);
-});
+if (require.main === module) {
+    main().catch((error) => {
+        console.error(error);
+        process.exit(2);
+    });
+}
+
+module.exports = { localUpstream };

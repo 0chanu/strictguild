@@ -23,8 +23,10 @@ import {
     type Interaction,
 } from 'discord.js';
 
+import { toComponentResponses } from '../src/fake/componentResponses';
 import { CHANNEL_OBFUSCATED, OBFUSCATED_CHANNEL_NAME } from '../src/fake/channelVisibility';
 import { FakeDiscordGuild } from '../src/fakeDiscordGuild';
+import { loadOfficialSpec } from '../src/spec/restContract';
 
 const pause = (ms = 25) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -701,6 +703,221 @@ async function auditLogAndGateway(): Promise<void> {
     await world.close();
 }
 
+// ── components.* ──────────────────────────────────────────────────────────
+
+type Json = Record<string, unknown>;
+const V2 = MessageFlags.IsComponentsV2;
+const row = (...components: Json[]): Json => ({ type: 1, components });
+const button = (custom_id: string, more: Json = {}): Json => ({
+    type: 2,
+    style: 1,
+    label: 'Button',
+    custom_id,
+    ...more,
+});
+const text = (content = 'Text'): Json => ({ type: 10, content });
+const menuItem = (custom_id: string, more: Json = {}): Json => ({
+    type: 26,
+    label: 'Item',
+    custom_id,
+    ...more,
+});
+const overflowMenu = (...groups: Json[][]): Json => ({
+    type: 25,
+    groups: groups.map((components) => ({ components })),
+});
+const collapsible = (...components: Json[]): Json => ({
+    type: 24,
+    items: [{ label: 'More', components }],
+});
+const times = <T>(count: number, make: (index: number) => T): T[] =>
+    Array.from({ length: count }, (_, index) => make(index));
+
+async function componentRules(): Promise<void> {
+    let channelId = '';
+    const world = await open((server) => {
+        channelId = server.addChannel({ name: 'general' }).id;
+    });
+    const { server, client } = world;
+    const send = (components: Json[], flags: number = V2) =>
+        client.rest.post(Routes.channelMessages(channelId), {
+            body: { components, flags },
+        }) as Promise<{ id: string; flags: number; components: Json[] }>;
+    const invalid = { status: 400, code: 50035 };
+
+    // components.v2-limits
+    await refuses(send([text()], 0), invalid, 'components.v2-limits text without the flag');
+    await refuses(
+        send([row(overflowMenu([menuItem('a')]))], 0),
+        invalid,
+        'components.v2-limits overflow menu without the flag',
+    );
+    await send(times(5, (i) => row(button(`b${i}`))), 0);
+    await refuses(
+        send(times(6, (i) => row(button(`b${i}`))), 0),
+        invalid,
+        'components.v2-limits 6 legacy rows',
+    );
+    // A collapsible counts, and so does everything inside its items, but the items themselves do not.
+    await send([collapsible(...times(39, () => text()))]);
+    await refuses(
+        send([collapsible(...times(40, () => text()))]),
+        invalid,
+        'components.v2-limits 41 components',
+    );
+    // Once set, the flag stays, so an edit does not have to send it again and cannot remove it.
+    const sent = await send([text('before')]);
+    for (const flags of [undefined, 0]) {
+        const edited = (await client.rest.patch(Routes.channelMessage(channelId, sent.id), {
+            body: { components: [text('after')], flags },
+        })) as { flags: number };
+        assert.equal(edited.flags & V2, V2);
+    }
+
+    // components.placement
+    const select = { type: 5, custom_id: 'who' };
+    await send([row(select)], 0);
+    await refuses(
+        send([row(button('a'), select)], 0),
+        invalid,
+        'components.placement button next to a select',
+    );
+    await refuses(
+        send([row(overflowMenu([menuItem('a')]), select)]),
+        invalid,
+        'components.placement overflow menu next to a select',
+    );
+    const items = (prefix: string, count: number) =>
+        times(count, (index) => menuItem(`${prefix}${index}`));
+    await send([row(button('a'), overflowMenu(items('a', 4), items('b', 4)))]);
+    await refuses(
+        send([row(overflowMenu(items('a', 5), items('b', 4)))]),
+        invalid,
+        'components.placement 9 menu items',
+    );
+
+    // components.action-fields
+    const url = 'https://example.com';
+    await send([row(button('', { style: 5, custom_id: undefined, url }))], 0);
+    await send([row(overflowMenu([menuItem('', { style: 3, custom_id: undefined, url })]))]);
+    const wrongFields: Array<[string, Json]> = [
+        ['button without custom_id', button('', { custom_id: undefined })],
+        ['button with url', button('a', { url })],
+        ['link button without url', button('', { style: 5, custom_id: undefined })],
+        ['link button with custom_id', button('a', { style: 5, url })],
+        ['premium button with label', { type: 2, style: 6, sku_id: '1', label: 'Buy' }],
+        ['item without custom_id', overflowMenu([menuItem('', { custom_id: undefined })])],
+        ['item with url', overflowMenu([menuItem('a', { url })])],
+        ['link item with custom_id', overflowMenu([menuItem('a', { style: 3, url })])],
+        ['link item without url', overflowMenu([menuItem('', { style: 3, custom_id: undefined })])],
+    ];
+    for (const [what, component] of wrongFields)
+        await refuses(send([row(component)]), invalid, `components.action-fields ${what}`);
+
+    // A refusal shows up in the final report like any other request Discord does not accept.
+    assert.throws(() => server.assertOfficialContract(), /needs the IS_COMPONENTS_V2 message flag/u);
+
+    // Thumbnail sizes come back in the response, and unknown sizes are refused.
+    const thumbnail = (size: number): Json => ({
+        type: 9,
+        components: [text()],
+        accessory: { type: 11, media: { url: 'https://example.com/a.png' }, size },
+    });
+    const sized = await send([thumbnail(4)]);
+    assert.equal((sized.components[0]!.accessory as Json).size, 4);
+    await refuses(send([thumbnail(9)]), invalid, 'unknown thumbnail size');
+    await world.close();
+}
+
+/** interactions.component-values, driven through the interaction classes discord.js gives a bot. */
+async function componentValues(): Promise<void> {
+    let channelId = '';
+    let userId = '';
+    const world = await open((server) => {
+        channelId = server.addChannel({ name: 'general' }).id;
+        userId = server.addHuman('user').id;
+    });
+    const { server, client } = world;
+    const user = server.actAs(userId);
+    const field = (type: number, custom_id: string, more: Json = {}): Json => ({
+        type: 18,
+        label: custom_id,
+        component: { type, custom_id, ...more },
+    });
+    const options = ['x', 'y'].map((value) => ({ value, label: value }));
+    const modal = {
+        custom_id: 'setup',
+        title: 'Setup',
+        components: [
+            field(28, 'color'),
+            field(28, 'preset', { default: 0x5865f2 }),
+            field(28, 'optional', { required: false }),
+            field(21, 'radio', { options }),
+            field(23, 'checkbox'),
+        ],
+    };
+    const seen: Interaction[] = [];
+    client.on(Events.InteractionCreate, (interaction) => {
+        seen.push(interaction);
+        const opensModal = interaction.isMessageComponent() && interaction.customId === 'ban';
+        void client.rest.post(Routes.interactionCallback(interaction.id, interaction.token), {
+            auth: false,
+            body: opensModal
+                ? { type: 9, data: modal }
+                : { type: 4, data: { flags: V2, components: [text('ok')] } },
+        });
+    });
+
+    const message = (await client.rest.post(Routes.channelMessages(channelId), {
+        body: {
+            flags: V2,
+            components: [
+                collapsible(row(button('hidden'), overflowMenu([menuItem('kick')], [menuItem('ban')]))),
+            ],
+        },
+    })) as { id: string };
+    // Buttons inside a collapsible and items inside an overflow menu can be clicked.
+    user.click(message.id, 'hidden');
+    await server.settle();
+    assert.ok(seen.at(-1)?.isButton());
+    const opened = user.click(message.id, 'ban');
+    await server.settle();
+    const clicked = seen.at(-1);
+    assert.ok(clicked?.isMessageComponent());
+    assert.equal(clicked.componentType, 26);
+    assert.equal('values' in clicked, false);
+
+    // A person cannot submit without a required color, or with something that is not a color.
+    assert.throws(() => user.submitModal(opened, { radio: 'x' }), /color is required/u);
+    assert.throws(() => user.submitModal(opened, { color: 0x1000000 }), /takes a color/u);
+    assert.throws(() => user.submitModal(opened, { color: 0, radio: 'z' }), /no option z/u);
+    user.submitModal(opened, { color: 0x57f287, radio: 'y', checkbox: true });
+    await server.settle();
+    const submitted = seen.at(-1);
+    assert.ok(submitted?.isModalSubmit());
+    const value = (id: string) =>
+        (submitted.fields.fields.get(id) as unknown as { value: unknown }).value;
+    assert.deepEqual(
+        ['color', 'preset', 'optional', 'radio', 'checkbox'].map(value),
+        [0x57f287, 0x5865f2, null, 'y', true],
+    );
+    server.assertOfficialContract();
+    await world.close();
+}
+
+/** A component type added to the spec must get a response shape before the spec can be re-pinned. */
+function everyMessageComponentHasAResponse(): void {
+    const schemas = Object.entries(loadOfficialSpec().components.schemas).filter(([name]) =>
+        name.endsWith('ComponentForMessageRequest'),
+    );
+    assert.ok(schemas.length >= 17);
+    for (const [name, schema] of schemas) {
+        const { type } = schema.properties as { type: { enum: number[] } };
+        const component = { type: type.enum[0], accessory: button('a') };
+        assert.doesNotThrow(() => toComponentResponses([component], () => '1'), name);
+    }
+}
+
 test('permissions.role-hierarchy, roles.managed', roleHierarchy);
 test(
     'permissions.overwrites, permissions.implicit, permissions.timed-out-members',
@@ -710,3 +927,6 @@ test('channels.overwrite-reach', overwriteReach);
 test('channels.obfuscation', channelObfuscation);
 test('interactions.response-deadline, uploads.size-limit', interactionDeadlines);
 test('audit-log.*, gateway.request-guild-members', auditLogAndGateway);
+test('components.v2-limits, components.placement, components.action-fields', componentRules);
+test('interactions.component-values', componentValues);
+test('every message component in the spec has a response shape', everyMessageComponentHasAResponse);
