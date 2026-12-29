@@ -21,6 +21,9 @@ import { AuditLogEvent, ChannelType, PermissionFlagsBits, type Client } from 'di
 import { findMergeTarget, mergeInto } from './fake/auditLogMerging';
 import { obfuscateChannel, viewableChannelIds } from './fake/channelVisibility';
 import { toComponentResponses } from './fake/componentResponses';
+import { IS_COMPONENTS_V2, messageComponentProblems } from './fake/componentRules';
+import { ComponentType, SELECT_TYPES, walkComponents } from './fake/componentTree';
+import { submittedValue, type ModalFieldValue } from './fake/modalValues';
 import { InteractionLedger, type InteractionFinding } from './fake/interactionLedger';
 import { DiscordRestContract, type ContractIssue } from './spec/restContract';
 
@@ -213,6 +216,28 @@ const DEFAULT_UPLOAD_LIMIT_BYTES = 20 * 1024 * 1024;
 const AUDIT_REASON_MAX_LENGTH = 512;
 /** A timeout can end at most 28 days from now. */
 const TIMEOUT_MAX_MS = 28 * 24 * 60 * 60 * 1000;
+
+function findByCustomId(components: unknown, customId: string): Record<string, unknown> | null {
+    for (const component of walkComponents(components)) {
+        if (component.custom_id === customId) return component;
+    }
+    return null;
+}
+
+/** A message's flags after an edit. IS_COMPONENTS_V2 cannot be removed once a message has it. */
+function flagsOf(before: Record<string, unknown>, edit: Record<string, unknown>): number {
+    const old = Number(before.flags ?? 0);
+    return Number(edit.flags ?? old) | (old & IS_COMPONENTS_V2);
+}
+
+function applyEdit(
+    before: Record<string, unknown>,
+    edit: Record<string, unknown>,
+): Record<string, unknown> {
+    const after = { ...before, ...edit };
+    return 'flags' in edit ? { ...after, flags: flagsOf(before, edit) } : after;
+}
+
 /** The permissions a timed-out member keeps. */
 const TIMED_OUT_PERMISSIONS =
     PermissionFlagsBits.ViewChannel | PermissionFlagsBits.ReadMessageHistory;
@@ -577,10 +602,10 @@ export class FakeDiscordGuild {
             click: (messageId: string, customId: string, values?: string[]) =>
                 this.clickComponent(userId, messageId, customId, values),
             /**
-             * Fills in and submits the most recently shown modal. Values map custom_id → text, or the list of
-             * selected values.
+             * Fills in and submits the most recently shown modal. Values map custom_id → text, the list of
+             * selected values, a radio option, a color number, or true/false for a checkbox.
              */
-            submitModal: (from: InteractionRecord, fields: Record<string, string | string[]>) =>
+            submitModal: (from: InteractionRecord, fields: Record<string, ModalFieldValue>) =>
                 this.submitModal(userId, from, fields),
         };
     }
@@ -758,24 +783,7 @@ export class FakeDiscordGuild {
     /** Finds a component by custom_id in a message (interaction response messages included). */
     findComponent(messageId: string, customId: string): Record<string, unknown> | null {
         const body = this.views.get(messageId) ?? this.messageBody(messageId);
-        let found: Record<string, unknown> | null = null;
-        const visit = (node: unknown): void => {
-            if (found || !node || typeof node !== 'object') return;
-            if (Array.isArray(node)) {
-                node.forEach(visit);
-                return;
-            }
-            const component = node as Record<string, unknown>;
-            if (component.custom_id === customId) {
-                found = component;
-                return;
-            }
-            visit(component.components);
-            visit(component.accessory);
-            visit(component.component);
-        };
-        visit(body?.components);
-        return found;
+        return findByCustomId(body?.components, customId);
     }
 
     private messageBody(messageId: string): Record<string, unknown> | null {
@@ -798,13 +806,16 @@ export class FakeDiscordGuild {
             this.viewChannels.get(messageId) ??
             null;
         if (!channelId) throw new Error(`fake discord: unknown message channel ${messageId}`);
+        const message = this.rawMessage(messageId, channelId, body) as Record<string, unknown>;
         const componentType = Number(component.type);
         const data: Record<string, unknown> = {
+            // Discord assigns an id to components sent without one, so read it from the message it returns.
+            id: findByCustomId(message.components, customId)?.id,
             custom_id: customId,
             component_type: componentType,
         };
-        if (componentType !== 2) data.values = values ?? [];
-        if (componentType === 8 && values?.length) {
+        if (SELECT_TYPES.has(componentType)) data.values = values ?? [];
+        if (componentType === ComponentType.ChannelSelect && values?.length) {
             data.resolved = {
                 channels: Object.fromEntries(
                     values.map((id) => [id, { ...this.channels.get(id), permissions: '0' }]),
@@ -812,7 +823,7 @@ export class FakeDiscordGuild {
             };
         }
         return this.dispatchInteraction(userId, channelId, 3, data, {
-            message: this.rawMessage(messageId, channelId, body) as Record<string, unknown>,
+            message,
             sourceMessageId: messageId,
         });
     }
@@ -822,7 +833,7 @@ export class FakeDiscordGuild {
     private submitModal(
         userId: string,
         from: InteractionRecord,
-        fields: Record<string, string | string[]>,
+        fields: Record<string, ModalFieldValue>,
     ): InteractionRecord {
         const modal = from.modal;
         if (!modal) throw new Error('fake discord: no modal was shown');
@@ -831,21 +842,16 @@ export class FakeDiscordGuild {
             (label) => {
                 const child = label.component as Record<string, unknown>;
                 const customId = String(child.custom_id);
-                const value = fields[customId];
+                const answer = submittedValue(child, fields[customId]);
                 const submitted: Record<string, unknown> = {
                     type: child.type,
                     id: child.id ?? 0,
                     custom_id: customId,
+                    ...answer,
                 };
-                if (Number(child.type) === 4)
-                    submitted.value = typeof value === 'string' ? value : '';
-                else {
-                    const picked = Array.isArray(value) ? value : value ? [value] : [];
-                    submitted.values = picked;
-                    if (Number(child.type) === 8) {
-                        for (const id of picked)
-                            resolvedChannels[id] = { ...this.channels.get(id), permissions: '0' };
-                    }
+                if (Number(child.type) === ComponentType.ChannelSelect && 'values' in answer) {
+                    for (const id of answer.values)
+                        resolvedChannels[id] = { ...this.channels.get(id), permissions: '0' };
                 }
                 return { type: label.type, id: label.id ?? 0, component: submitted };
             },
@@ -955,7 +961,7 @@ export class FakeDiscordGuild {
             message.edits.push({ body, at: Date.now() });
             return;
         }
-        this.views.set(messageId, { ...(this.views.get(messageId) ?? {}), ...body });
+        this.views.set(messageId, applyEdit(this.views.get(messageId) ?? {}, body));
     }
 
     /** What the interaction currently shows (the latest state of its response message). */
@@ -1646,6 +1652,16 @@ export class FakeDiscordGuild {
                 parsed.searchParams,
                 body,
             );
+            // Then the component rules the spec does not express.
+            if (!requestIssues.length && matched) {
+                const operation = `${method} ${matched.template}`;
+                const sent = this.sentMessage(operation, path, body);
+                const problems = sent
+                    ? messageComponentProblems(sent.body.components, flagsOf(sent.before, sent.body))
+                    : [];
+                for (const detail of problems)
+                    requestIssues.push({ kind: 'request-body', operation, detail });
+            }
             if (requestIssues.length) {
                 const at = Date.now();
                 for (const issue of requestIssues)
@@ -1704,6 +1720,43 @@ export class FakeDiscordGuild {
         } finally {
             this.inFlightRest -= 1;
             this.lastRestActivity = Date.now();
+        }
+    }
+
+    /**
+     * The message a request creates or edits, and what that message looked like before (empty when it is new).
+     * Null when the request does not write a message or the message does not exist.
+     */
+    private sentMessage(
+        operation: string,
+        path: string,
+        body: unknown,
+    ): { body: Record<string, unknown>; before: Record<string, unknown> } | null {
+        const sent = (body ?? {}) as Record<string, unknown>;
+        const seg = path.split('/').slice(1).map(decodeURIComponent);
+        const edit = (messageId: string | null | undefined, edited: Record<string, unknown>) => {
+            const before = messageId
+                ? (this.views.get(messageId) ?? this.messageBody(messageId))
+                : null;
+            return before ? { body: edited, before } : null;
+        };
+        switch (operation) {
+            case 'POST /channels/{channel_id}/messages':
+            case 'POST /webhooks/{webhook_id}/{webhook_token}':
+                return { body: sent, before: {} };
+            case 'PATCH /channels/{channel_id}/messages/{message_id}':
+                return edit(seg[3], sent);
+            case 'PATCH /webhooks/{webhook_id}/{webhook_token}/messages/@original':
+                return edit(this.interactions.get(seg[2]!)?.messageId, sent);
+            case 'POST /interactions/{interaction_id}/{interaction_token}/callback': {
+                const data = (sent.data ?? {}) as Record<string, unknown>;
+                if (Number(sent.type) === 4) return { body: data, before: {} };
+                if (Number(sent.type) === 7)
+                    return edit(this.interactions.get(seg[2]!)?.sourceMessageId, data);
+                return null;
+            }
+            default:
+                return null;
         }
     }
 
@@ -1992,7 +2045,7 @@ export class FakeDiscordGuild {
             if (!message || !this.channels.has(seg[1]!)) throw Missing.message();
             this.requirePermission(bot, PermissionFlagsBits.ViewChannel, seg[1]!);
             message.edits.push({ body, at: Date.now() });
-            return this.rawMessage(message.id, message.channelId, { ...message.body, ...body });
+            return this.rawMessage(message.id, message.channelId, this.currentBody(message));
         }
         if (method === 'GET' && is('/channels/:c/messages/:m')) {
             const message = this.messages.find((m) => m.id === seg[3] && m.channelId === seg[1]);
@@ -2101,7 +2154,7 @@ export class FakeDiscordGuild {
 
     /** The message as it currently looks (with all edits applied). */
     currentBody(message: SentMessage): Record<string, unknown> {
-        return message.edits.reduce((acc, edit) => ({ ...acc, ...edit.body }), message.body);
+        return message.edits.reduce((acc, edit) => applyEdit(acc, edit.body), message.body);
     }
 
     private rawMessage(id: string, channelId: string, body: Record<string, unknown>): unknown {

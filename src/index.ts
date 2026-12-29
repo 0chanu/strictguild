@@ -24,6 +24,8 @@ export {
     INTERACTION_TOKEN_LIFETIME_MS,
     type InteractionFinding,
 } from './fake/interactionLedger';
+export { IS_COMPONENTS_V2, MAX_COMPONENTS, messageComponentProblems } from './fake/componentRules';
+export { type ModalFieldValue } from './fake/modalValues';
 export { AUDIT_MERGE_WINDOW_MS, MERGED_AUDIT_EVENTS } from './fake/auditLogMerging';
 export {
     DiscordRestContract,

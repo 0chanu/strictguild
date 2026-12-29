@@ -21,7 +21,7 @@ Node.js 22 or newer.
 | Path | What it is |
 | --- | --- |
 | `src/fakeDiscordGuild.ts` | The fake guild: REST routes, gateway events, permission math, people's actions |
-| `src/fake/` | Rules that are easier to read on their own (audit log merging, channel obfuscation, interaction deadlines, message components) |
+| `src/fake/` | Rules that are easier to read on their own (audit log merging, channel obfuscation, interaction deadlines, message components and their rules, modal answers) |
 | `src/spec/` | The OpenAPI validator and the request/response contract checked on every call |
 | `src/commandChecks.ts` | Checks for command definitions Discord refuses but discord.js accepts |
 | `src/officialSource.js` | Fingerprints, doc section cutting, change log parsing and drift comparison |

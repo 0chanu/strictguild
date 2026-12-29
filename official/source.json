@@ -3,25 +3,25 @@
         "repository": "discord/discord-api-spec",
         "branch": "main",
         "path": "specs/openapi.json",
-        "commit": "a69cfd5c2ff10f1f686c3cb7d5c5150dbe62b35d",
-        "committedAt": "2026-12-11T01:44:41Z",
-        "canonicalSha256": "07bd190834bb42b8bb63c2a8cbc95394f6be9082974c0bf430c35b897d6e3c28"
+        "commit": "860a27080be053cf05dc1a7f810eec5e0631ef43",
+        "committedAt": "2026-12-22T19:43:50+00:00",
+        "canonicalSha256": "ddc9e20ee99c54358c28cd66686c74876eacbc84bacf01c444c4fb8bb8ea013e"
     },
     "docs": {
         "repository": "discord/discord-api-docs",
         "branch": "main",
-        "commit": "38e22fabbdb2e72ef4274f80db6ab8d6a1fdfd02",
-        "committedAt": "2026-12-11T17:55:00Z"
+        "commit": "391bea74b9b5850901ccc1c61443f7adf31ce5d1",
+        "committedAt": "2026-12-23T14:44:41-08:00"
     },
     "changeLog": {
         "path": "developers/change-log.mdx",
         "reviewedThrough": {
-            "date": "December 10, 2026",
-            "title": "Age-Restricted Labels for Apps"
+            "date": "December 23, 2026",
+            "title": "Collapsibles and Overflow Menus in Component Embeds"
         }
     },
     "libraries": {
-        "discord.js": "14.28.1",
-        "discord-api-types": "0.38.62"
+        "discord.js": "14.29.0",
+        "discord-api-types": "0.38.65"
     }
 }

@@ -6,29 +6,13 @@
  * separators, and `min_values` and `max_values` on select menus. The output follows the `*ComponentResponse`
  * schemas in the official spec, and the fake Discord's response validation checks it against the spec.
  */
-type Raw = Record<string, unknown>;
-
-const ComponentType = {
-    ActionRow: 1,
-    Button: 2,
-    StringSelect: 3,
-    TextInput: 4,
-    UserSelect: 5,
-    RoleSelect: 6,
-    MentionableSelect: 7,
-    ChannelSelect: 8,
-    Section: 9,
-    TextDisplay: 10,
-    Thumbnail: 11,
-    MediaGallery: 12,
-    File: 13,
-    Separator: 14,
-    Container: 17,
-} as const;
-
-function isRaw(value: unknown): value is Raw {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+import {
+    ComponentType,
+    isRaw,
+    listOf,
+    walkComponents,
+    type RawComponent as Raw,
+} from './componentTree';
 
 function pick(source: Raw, keys: readonly string[]): Raw {
     const out: Raw = {};
@@ -45,17 +29,9 @@ function mediaResponse(media: unknown, nextSnowflake: () => string): Raw {
 
 export function toComponentResponses(components: unknown, nextSnowflake: () => string): Raw[] {
     const used = new Set<number>();
-    const collect = (node: unknown): void => {
-        if (Array.isArray(node)) {
-            node.forEach(collect);
-            return;
-        }
-        if (!isRaw(node)) return;
-        if (typeof node.id === 'number') used.add(node.id);
-        collect(node.components);
-        collect(node.accessory);
-    };
-    collect(components);
+    for (const component of walkComponents(components)) {
+        if (typeof component.id === 'number') used.add(component.id);
+    }
     let counter = 0;
     const nextId = (): number => {
         do counter += 1;
@@ -67,8 +43,8 @@ export function toComponentResponses(components: unknown, nextSnowflake: () => s
         const source = isRaw(node) ? node : {};
         const type = Number(source.type);
         const base: Raw = { type, id: typeof source.id === 'number' ? source.id : nextId() };
-        const children = (): Raw[] =>
-            Array.isArray(source.components) ? source.components.map(convert) : [];
+        const childrenOf = (holder: Raw): Raw[] => listOf(holder.components).map(convert);
+        const children = (): Raw[] => childrenOf(source);
         switch (type) {
             case ComponentType.ActionRow:
                 return { ...base, components: children() };
@@ -116,6 +92,7 @@ export function toComponentResponses(components: unknown, nextSnowflake: () => s
                     media: mediaResponse(source.media, nextSnowflake),
                     description: typeof source.description === 'string' ? source.description : null,
                     spoiler: source.spoiler === true,
+                    ...pick(source, ['size']),
                 };
             case ComponentType.MediaGallery:
                 return {
@@ -152,9 +129,43 @@ export function toComponentResponses(components: unknown, nextSnowflake: () => s
                     components: children(),
                     spoiler: source.spoiler === true,
                 };
+            // The spec only lists `id` for the responses of these two. The other fields follow the docs.
+            case ComponentType.Collapsible:
+                return {
+                    ...base,
+                    items: listOf(source.items).map((item) => ({
+                        ...pick(item, ['label', 'description']),
+                        expanded: item.expanded === true,
+                        components: childrenOf(item),
+                    })),
+                };
+            case ComponentType.OverflowMenu:
+                return {
+                    ...base,
+                    groups: listOf(source.groups).map((group) => ({
+                        ...pick(group, ['label']),
+                        components: childrenOf(group),
+                    })),
+                };
+            case ComponentType.MenuActionItem:
+                return {
+                    ...base,
+                    style: Number(source.style ?? 1),
+                    ...pick(source, [
+                        'custom_id',
+                        'label',
+                        'description',
+                        'url',
+                        'emoji',
+                        'disabled',
+                    ]),
+                };
             default:
-                // Unknown types are returned as received; response validation will flag the mismatch with the spec.
-                return { ...source, ...base };
+                // Response validation cannot catch this: the spec's response schemas for some components only
+                // require an `id`, so any object would pass.
+                throw new Error(
+                    `component type ${type} has no response shape yet; add it to src/fake/componentResponses.ts`,
+                );
         }
     };
     return Array.isArray(components) ? components.map(convert) : [];

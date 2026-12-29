@@ -156,13 +156,17 @@ Request and response shapes come from the pinned OpenAPI spec. Behavior comes fr
 | `channels.overwrite-reach` | A bot can only allow or deny, in overwrites, the permissions it has itself. |
 | `channels.obfuscation` | Channels the bot cannot see arrive obfuscated over the gateway and are left out of `GET /guilds/{id}/channels`. |
 | `interactions.response-deadline` | The first response must come within 3 seconds; the token lasts 15 minutes. |
+| `components.v2-limits` | Newer components need the `IS_COMPONENTS_V2` flag, which cannot be removed; a message holds 40 components, or 5 action rows without the flag. |
+| `components.placement` | A select menu sits alone in its action row; an overflow menu holds at most 8 items across its groups. |
+| `components.action-fields` | The style of a button or menu item decides which of `custom_id`, `url` and `sku_id` it must and must not have. |
+| `interactions.component-values` | Clicks and modal answers arrive in the shape each component sends, such as a color as an integer. |
 | `audit-log.entry-merging` | Quick repeats of some actions by the same user merge into the first audit log entry. |
 | `audit-log.events` | Audit log action types, including channel and role reorders. |
 | `audit-log.reason` | `X-Audit-Log-Reason` takes 1 to 512 characters (characters, not bytes). |
 | `rate-limits.invalid-requests` | Too many 401/403/429 responses get an IP banned for a while. |
 | `uploads.size-limit` | Interactions carry the upload limit; the default is 20 MiB per file. |
 | `gateway.request-guild-members` | The full member list comes over the gateway in chunks, and the request can be rate limited. |
-| `application-commands.required-options-first` | Required options must come before optional ones. discord.js does not check this; Discord refuses the command. |
+| `application-commands.required-options-first` | Required options must come before optional ones; Discord refuses the command. discord.js only checks this in builders from 14.29 on. |
 
 Each rule has a test in [`tests/conformance.test.ts`](tests/conformance.test.ts) or [`tests/commandChecks.test.ts`](tests/commandChecks.test.ts).
 
@@ -170,10 +174,10 @@ Each rule has a test in [`tests/conformance.test.ts`](tests/conformance.test.ts)
 
 Pinned today (see [`official/source.json`](official/source.json)):
 
-- OpenAPI spec: `discord/discord-api-spec` as of 2026-12-11
-- Developer docs: `discord/discord-api-docs` as of 2026-12-11
-- Change log reviewed through December 10, 2026
-- discord.js 14.28.1, discord-api-types 0.38.62
+- OpenAPI spec: `discord/discord-api-spec` as of 2026-12-22
+- Developer docs: `discord/discord-api-docs` as of 2026-12-23
+- Change log reviewed through December 23, 2026
+- discord.js 14.29.0, discord-api-types 0.38.65
 
 ```sh
 npm run drift                  # compare with Discord's latest; exit code 1 if anything changed
@@ -190,7 +194,7 @@ strictguild aims to be strict about what it models and honest about what it does
 - One guild per `FakeDiscordGuild`, with one bot. DMs from the bot are recorded.
 - 42 REST routes are implemented: guilds, channels, roles, members, bans, permission overwrites, messages, webhooks, audit logs and interaction responses. A call to any other route is reported, not silently accepted.
 - Not modeled: voice, threads, OAuth2 flows, registering commands with Discord (use `findCommandProblems()` on your command definitions instead), per-route rate limit buckets, sharding. Each rule's `notModeled` field in the catalog lists the details it leaves out.
-- It hooks into discord.js internals (the REST request function and the gateway packet handlers), so it works with discord.js v14 only. Tested with the pinned 14.28.1 and with 14.26.5.
+- It hooks into discord.js internals (the REST request function and the gateway packet handlers), so it works with discord.js v14 only. Tested with the pinned 14.29.0 and with 14.26.5.
 
 ## Requirements
 
